@@ -1,0 +1,55 @@
+[gd_scene format=3]
+
+[sub_resource type="Gradient" id="Gradient_s8tqw"]
+colors = PackedColorArray(1, 1, 1, 0.8666667, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_niign"]
+gradient = SubResource("Gradient_s8tqw")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_ca0x4"]
+emission_shape = 1
+emission_sphere_radius = 0.18
+direction = Vector3(0, 0.5, 1)
+spread = 42.0
+initial_velocity_min = 0.8
+initial_velocity_max = 2.8
+gravity = Vector3(0, 1.1, 0)
+damping_min = 0.6
+damping_max = 1.4
+scale_min = 0.6
+scale_max = 2.4
+color_ramp = SubResource("GradientTexture1D_niign")
+
+[sub_resource type="Gradient" id="Gradient_o88gx"]
+colors = PackedColorArray(0.55, 0.57, 0.62, 0.7, 0.5, 0.52, 0.57, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_sl1eh"]
+gradient = SubResource("Gradient_o88gx")
+width = 32
+height = 32
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(0.5, 0)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ofkd8"]
+transparency = 1
+shading_mode = 0
+vertex_color_use_as_albedo = true
+albedo_texture = SubResource("GradientTexture2D_sl1eh")
+billboard_mode = 1
+billboard_keep_scale = true
+proximity_fade_enabled = true
+proximity_fade_distance = 0.45
+
+[sub_resource type="QuadMesh" id="QuadMesh_arpy8"]
+material = SubResource("StandardMaterial3D_ofkd8")
+size = Vector2(0.8, 0.8)
+
+[node name="TyreSmoke0" type="GPUParticles3D" unique_id=1414871939]
+cast_shadow = 0
+emitting = false
+amount = 60
+lifetime = 1.6
+visibility_aabb = AABB(-6, -2, -16, 12, 10, 32)
+process_material = SubResource("ParticleProcessMaterial_ca0x4")
+draw_pass_1 = SubResource("QuadMesh_arpy8")

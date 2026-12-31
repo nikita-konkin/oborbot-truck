@@ -1,0 +1,194 @@
+config_version=5
+
+[application]
+config/name="2033 — Груз ответственности"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/Оборбот • Заказ ЕЛ-000007"
+config/custom_user_dir_name.linux="godot/app_userdata/Оборбот • Заказ ЕЛ-000007"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.8", "Forward Plus")
+config/icon="res://icon.png"
+boot_splash/image="res://assets/ui/winter_bay.png"
+boot_splash/bg_color=Color(0.03, 0.1, 0.12, 1)
+
+[display]
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
+lights_and_shadows/directional_shadow/16_bits=false
+anti_aliasing/quality/msaa_3d=1
+textures/default_filters/use_nearest_mipmap_filter=false
+
+[input]
+throttle={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":87),Object(InputEventKey,"physical_keycode":4194320)]
+}
+brake_reverse={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":83),Object(InputEventKey,"physical_keycode":4194322)]
+}
+steer_left={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":65),Object(InputEventKey,"physical_keycode":4194319)]
+}
+steer_right={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":68),Object(InputEventKey,"physical_keycode":4194321)]
+}
+handbrake={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":32)]
+}
+toggle_camera={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":67)]
+}
+toggle_oborbot={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":79)]
+}
+toggle_headlights={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":70)]
+}
+toggle_low_gear={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":76)]
+}
+toggle_stream_mode={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":77)]
+}
+interact={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":69)]
+}
+reset_truck={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":82)]
+}
+debug_tp_ice={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":4194337)]
+}
+debug_tp_kpp={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":4194338)]
+}
+debug_tp_azs={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":4194339)]
+}
+vehicle_1={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":49)]
+}
+vehicle_2={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":50)]
+}
+vehicle_3={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":51)]
+}
+vehicle_4={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":52)]
+}
+vehicle_5={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":53)]
+}
+vehicle_6={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":54)]
+}
+vehicle_7={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":55)]
+}
+toggle_winch={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":71)]
+}
+reel_winch={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":86)]
+}
+toggle_trailer={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":84)]
+}
+toggle_map={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":4194306),Object(InputEventKey,"physical_keycode":78)]
+}
+toggle_dispatch={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":74),Object(InputEventKey,"physical_keycode":66)]
+}
+toggle_journal={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":56)]
+}
+toggle_autopilot={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":48),Object(InputEventKey,"physical_keycode":4194438)]
+}
+toggle_quiet={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":57)]
+}
+toggle_radio={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":73)]
+}
+tow_rescue={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":72)]
+}
+story_next={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":85)]
+}
+quick_save={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":4194336)]
+}
+toggle_debug_fleet={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":4194340)]
+}
+toggle_vr_visor={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":88)]
+}
+toggle_blizzard={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":4194341)]
+}
+honk_horn={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":81),Object(InputEventKey,"physical_keycode":75)]
+}
+turbo_boost={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":4194325)]
+}
+wipers={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":80)]
+}
+radio_yes={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":89)]
+}
+radio_no={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":90)]
+}
