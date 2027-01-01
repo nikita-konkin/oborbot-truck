@@ -82,12 +82,17 @@ func apply() -> void:
 	match settings.audience:
 		1: source = ImitationChat.new()
 		2: source = YoutubeChat.new()
-		3: source = RutubeChat.new(settings.stream_id)
+		3:
+			if settings.mobile:
+				return
+			source = RutubeChat.new(settings.stream_id)
 		_: return
 	add_child(source)
 
 
 func status() -> String:
+	if settings.mobile and settings.audience == 3:
+		return GraphicsSettings.MOBILE_RUTUBE
 	return "" if source == null else "%s · новых сообщений: %d" % [source.status(), messages]
 
 

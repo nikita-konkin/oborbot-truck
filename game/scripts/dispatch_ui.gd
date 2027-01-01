@@ -22,6 +22,8 @@ const TEXT := Color("efe4c6")
 const BORDER := Color("b5995e")
 const Achievements = preload("res://scripts/achievements.gd")
 const UiArt := preload("res://scripts/ui_art.gd")
+const Touch := preload("res://scripts/touch_controls.gd")
+const Words := preload("res://scripts/touch_words.gd")
 const GOLD := Color("f5cf6b")
 const SINO_FONT_PATH := "res://assets/fonts/orbita_vr_sino.ttf"
 const TABS := ["[1] ЗАКАЗЫ", "[2] ГАРАЖ И АВТОПАРК", "[3] РЕЙТИНГ МЭРИИ (18:00)", "[4] МЕДАЛИ", "[5] РАДИО"]
@@ -73,6 +75,7 @@ var economy: EconomyState = null
 var audio: AudioController = null
 var _avatar_cache: Dictionary = {}
 
+var touch_mode := false
 var testing_allowed := false
 var debug_fleet_unlocked: bool = false
 var _garage_footer: HBoxContainer
@@ -160,11 +163,11 @@ func _ready() -> void:
 	nav.add_theme_constant_override("separation", 8)
 	layout.add_child(nav)
 	for i in TABS.size():
-		var tab := _button(nav, TABS[i], _select_tab.bind(i))
+		var tab := _button(nav, TABS[i].substr(4) if touch_mode else TABS[i], _select_tab.bind(i))
 		tab.toggle_mode = true
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_tabs.append(tab)
-	_button(nav, "[×] ЗАКРЫТЬ (J/Esc)", set_open.bind(false))
+	_button(nav, "ЗАКРЫТЬ" if touch_mode else "[×] ЗАКРЫТЬ (J/Esc)", set_open.bind(false))
 
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -268,7 +271,7 @@ func _refresh() -> void:
 			state.append(career.generated_contracts.duplicate())
 			state.append(career.contraband_confiscated)
 			if is_instance_valid(_budget) and story != null:
-				_budget.text = _plan()
+				_budget.text = _phrase(_plan())
 			if is_instance_valid(_countdown):
 				_countdown.text = _timer_text()
 			var story_stage := story.mission_stage if story != null else ""
@@ -305,6 +308,8 @@ func _refresh() -> void:
 			_medals()
 		4:
 			_render_audio_tab()
+	if touch_mode:
+		Touch.loosen(_rows)
 
 func _render_audio_tab() -> void:
 	_label(_rows, "Громкость настраивается в меню: Esc → «Звук»", AMBER, 16)
@@ -572,7 +577,7 @@ func _coupled() -> bool:
 func _accept(id: String) -> void:
 	for job in career.available_contracts():
 		if job.id == id and not _refusal(job).is_empty():
-			_feedback.text = "Оборбот: «Миха, у нас груз больше машины!» %s" % _refusal(job)
+			_feedback.text = "Оборбот: «Миха, у нас груз больше машины!» %s" % _phrase(_refusal(job))
 			return
 	if story != null and (story.has_order() or story.mission_stage == "TO_LAKHTA"):
 		_feedback.text = "Сначала завершите активный сюжетный рейс (или сдайте текущий груз)."
@@ -605,7 +610,7 @@ func _galina_rep() -> int:
 
 func _garage() -> void:
 	_fleet_button.visible = testing_allowed
-	_fleet_button.text = "Тест-режим автопарка: %s (F9)" % ("ВКЛ" if debug_fleet_unlocked else "ВЫКЛ")
+	_fleet_button.text = _phrase("Тест-режим автопарка: %s (F9)" % ("ВКЛ" if debug_fleet_unlocked else "ВЫКЛ"))
 	var local := not depot().is_empty()
 	var site := workshop_site()
 	var available := not site.is_empty() or debug_fleet_unlocked
@@ -760,6 +765,8 @@ func _toggle_catalog(index: int, button: LinkButton, details: HBoxContainer) -> 
 		return
 	if details.get_child_count() == 0:
 		_catalog_details(details, index)
+		if touch_mode:
+			Touch.loosen(details)
 	await get_tree().process_frame
 	if is_instance_valid(details) and details.is_visible_in_tree():
 		_scroll.ensure_control_visible(details.get_parent())
@@ -1062,7 +1069,7 @@ func _card(highlight: bool = false) -> HBoxContainer:
 
 func _label(parent: Control, caption: String, color: Color, font_size: int = 16) -> Label:
 	var label := Label.new()
-	label.text = caption
+	label.text = _phrase(caption)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", font_size)
@@ -1071,10 +1078,14 @@ func _label(parent: Control, caption: String, color: Color, font_size: int = 16)
 	return label
 
 
+func _phrase(text: String) -> String:
+	return Words.new().phrase(text) if touch_mode else text
+
+
 func _button(parent: Control, caption: String, action: Callable) -> Button:
 	var button := Button.new()
-	button.text = caption
-	button.custom_minimum_size = Vector2(158.0, 44.0)
+	button.text = _phrase(caption)
+	button.custom_minimum_size = Vector2(158.0, 60.0 if touch_mode else 44.0)
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.pressed.connect(action)

@@ -4,7 +4,10 @@ extends Node3D
 ## AI traffic, DPS radar patrol, wheel snow effects, tactical map, Oborbot and HUD.
 
 const Races := preload("res://scripts/race_session.gd")
+const Touch := preload("res://scripts/touch_controls.gd")
 var races: Races
+var touch_mode := Touch.available()
+var touch: Touch
 var economy: EconomyState = null
 var world: WorldBuilder = null
 var truck: TruckController = null
@@ -87,6 +90,7 @@ var _last_wp_pos: Vector3 = Vector3.ZERO
 var scam := ScamRadio.new()
 var gnss := GnssDisruptor.new()
 var _signal_explained := false
+var _backed := -2
 var _rose_timer: float = 0.0
 var _vladimir_radio_timer: float = 35.0
 var _client_jolt_cooldown: float = 0.0
@@ -115,6 +119,9 @@ const VIEWER_DONATIONS: Array[String] = [
 
 func _ready() -> void:
 	get_window().title = GameMenu.TITLE
+	var drain := preload("res://scripts/gpu_drain.gd").new(get_tree())
+	if OS.has_feature("mobile"):
+		drain.open()
 	economy = EconomyState.new()
 	save_manager = SaveManager.new()
 	mikha = MikhaDialogue.new()
@@ -233,6 +240,7 @@ func _ready() -> void:
 
 	hud = HudController.new()
 	hud.name = "HUD"
+	hud.touch_mode = touch_mode
 	hud.truck = truck
 	hud.economy = economy
 	hud.scam = scam
@@ -250,12 +258,18 @@ func _ready() -> void:
 
 	journal_ui = JournalUI.new()
 	journal_ui.name = "JournalUI"
+	journal_ui.touch_mode = touch_mode
 	journal_ui.journal = hud.journal
 	add_child(journal_ui)
 	journal_ui.closed.connect(_sync_modal_state)
 
 	map_overlay = MapOverlay.new()
 	map_overlay.name = "MapOverlay"
+	map_overlay.touch_mode = touch_mode
+	map_overlay.autopilot_requested.connect(func():
+		map_overlay.set_open(false)
+		_sync_modal_state()
+		_toggle_autopilot())
 	rivals.player = truck
 	map_overlay.world = world
 	map_overlay.truck = truck
@@ -275,6 +289,7 @@ func _ready() -> void:
 
 	dispatch_ui = DispatchUI.new()
 	dispatch_ui.name = "DispatchUI"
+	dispatch_ui.touch_mode = touch_mode
 	dispatch_ui.career = career
 	dispatch_ui.achievements = achievements
 	dispatch_ui.story = story
@@ -347,6 +362,12 @@ func _ready() -> void:
 	add_child(races)
 	var user_args := OS.get_cmdline_user_args()
 	_capture_mode = PhotoSession.SESSIONS.keys().any(func(flag: String) -> bool: return flag in user_args)
+	if touch_mode:
+		touch = Touch.new(self)
+		touch.name = "TouchControls"
+		add_child(touch)
+		for panel: CanvasLayer in [map_overlay, dispatch_ui, journal_ui]:
+			panel.visibility_changed.connect(_sync_modal_state)
 	_on_vehicle_changed(0)
 	if not _capture_mode:
 		_check_save()
@@ -369,6 +390,8 @@ func _ready() -> void:
 		call_deferred("_play_startup_voice")
 	if not save_notice.is_empty():
 		hud.show_notice("СОХРАНЕНИЕ", save_notice, 14.0)
+	if OS.has_feature("mobile"):
+		drain.close()
 
 
 func _check_save() -> void:
@@ -396,6 +419,7 @@ func _build_menu() -> void:
 		audio.set_channel_volume(channel, settings.volumes[channel])
 	menu = GameMenu.new(settings)
 	menu.name = "GameMenu"
+	menu.touch_mode = touch_mode
 	menu.audio = audio
 	menu.quiet = _quiet
 	menu.quiet_requested.connect(_toggle_quiet)
@@ -426,7 +450,9 @@ func _build_menu() -> void:
 		return
 	menu.resumed.connect(_play_startup_voice, CONNECT_ONE_SHOT)
 	menu.open(true, save_manager.has_save(), save_notice)
-	menu.add_child(preload("res://scripts/ignition.gd").new())
+	var ignition := preload("res://scripts/ignition.gd").new()
+	ignition.touch_mode = touch_mode
+	menu.add_child(ignition)
 
 
 func _on_menu_save() -> void:
@@ -450,6 +476,9 @@ func _on_new_game() -> void:
 		return
 	_save_locked = true
 	_fresh_start = true
+	menu.loading()
+	for frame in 2:
+		await get_tree().process_frame
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
@@ -462,12 +491,14 @@ func _on_quit() -> void:
 
 
 func _cursor() -> void:
+	if is_instance_valid(touch):
+		touch.sync()
 	if not is_inside_tree() or not is_instance_valid(menu) or not is_instance_valid(truck) or DisplayServer.get_name() == "headless":
 		return
 	var driving := get_window().has_focus() and not is_modal_open() and races.phase in ["", "drive"]
 	if not driving:
 		truck.release_look()
-	var mode := Input.MOUSE_MODE_CAPTURED if driving else Input.MOUSE_MODE_VISIBLE
+	var mode := Input.MOUSE_MODE_CAPTURED if driving and not touch_mode else Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != mode:
 		Input.mouse_mode = mode
 
@@ -478,16 +509,42 @@ func _exit_tree() -> void:
 
 
 func _notification(what: int) -> void:
+	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED] and is_instance_valid(touch):
+		touch.release()
+		truck.clear_inputs()
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT and is_instance_valid(menu) and is_instance_valid(truck):
 		truck.release_look()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif what == NOTIFICATION_WM_WINDOW_FOCUS_IN:
 		_cursor()
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and not _capture_mode:
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and not _capture_mode:
 		save_progress()
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and touch_mode and is_inside_tree() and Engine.get_process_frames() - _backed > 1:
+		_backed = Engine.get_process_frames()
+		back()
+
+
+func back() -> void:
+	var event := InputEventAction.new()
+	event.action = &"ui_cancel"
+	event.pressed = true
+	get_viewport().push_input(event, true)
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if touch_mode and event is InputEventAction and event.is_action_pressed("ui_cancel"):
+		if races.phase != "":
+			races.command(&"ui_cancel")
+		elif journal_ui.is_open():
+			journal_ui.set_open(false)
+		elif dispatch_ui.is_open():
+			dispatch_ui.set_open(false)
+		elif map_overlay.is_open():
+			map_overlay.set_open(false)
+		elif menu != null:
+			menu.open(false, save_manager.has_save())
+		get_viewport().set_input_as_handled()
+		return
 	if races.phase == "" and menu != null and event.is_action_pressed("ui_cancel") and not is_modal_open():
 		get_viewport().set_input_as_handled()
 		menu.open(false, save_manager.has_save())
@@ -2330,6 +2387,7 @@ func _open_workshop() -> void:
 	truck.controls_enabled = false
 	audio.suspend_motion()
 	workshop = Workshop.new(career, economy, site, story.get_reputation("galina"))
+	workshop.touch_mode = touch_mode
 	workshop.name = "Workshop"
 	workshop.closed.connect(func():
 		workshop = null

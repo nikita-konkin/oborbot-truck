@@ -36,7 +36,11 @@ var game: Node
 var courses: Array[Course] = []
 var grid := Grid.new()
 var panel := RacePanel.new()
-var phase := ""
+var phase := "":
+	set(value):
+		phase = value
+		if game.touch != null:
+			game.touch.sync()
 var starts: Array[Vector3] = []
 var course: Course
 var heat: Heat
@@ -115,7 +119,7 @@ func broadcast(delta: float) -> void:
 	else:
 		var key: String = openings.pop_front()
 		if key == "summary":
-			game.hud.show_notice("НОЧНОЙ ЗАЧЁТ", "Открыто стартов на карте — %d  ·  N" % available.size(), 7)
+			game.hud.show_notice("НОЧНОЙ ЗАЧЁТ", ("Открыто стартов на карте — %d" if game.touch_mode else "Открыто стартов на карте — %d  ·  N") % available.size(), 7)
 		else:
 			_announce(courses[Course.TABLE.keys().find(key)], cold, stream)
 
@@ -216,36 +220,18 @@ func step(delta: float) -> void:
 		return
 	if phase == "result" and (not saved or not cases.pending.is_empty()):
 		if accept:
-			saved = game.save_progress()
-			if saved:
-				if not cases.pending.is_empty():
-					phase = "cases"
-				else:
-					close()
+			command(&"ui_accept")
 		return
 	if phase == "offer" and cases.rematch(course) and Input.is_action_just_pressed("handbrake"):
-		raised = not raised
-		entry = course.fee + (course.prize if raised else 0)
+		command(&"raise")
 		return
 	if Input.is_action_just_pressed("ui_cancel"):
-		if phase == "drive":
-			phase = "quit"
-			game.truck.freeze = true
-		elif phase == "quit":
-			game.truck.freeze = false
-			phase = "drive"
-		else:
-			close()
+		command(&"ui_cancel")
 		return
 	if phase != "drive":
 		game.truck.controls_enabled = false
 		if accept:
-			if phase == "offer" and refusal.is_empty():
-				start()
-			else:
-				if phase == "quit":
-					_move(course.pose(0))
-				close()
+			command(&"ui_accept")
 		return
 	if Input.is_action_just_pressed("toggle_autopilot"):
 		_message("Автопилот вне зачёта")
@@ -254,6 +240,60 @@ func step(delta: float) -> void:
 	grid.update(heat)
 	if heat.finished():
 		finish()
+
+func command(action: StringName) -> void:
+	match action:
+		&"ui_cancel":
+			if phase == "drive":
+				phase = "quit"
+				game.truck.freeze = true
+			elif phase == "quit":
+				game.truck.freeze = false
+				phase = "drive"
+			elif phase == "cases":
+				if cases.chosen != -1:
+					_accept()
+			elif phase != "result" or (saved and cases.pending.is_empty()):
+				close()
+		&"ui_accept":
+			_accept()
+		&"raise":
+			if phase == "offer" and cases.rematch(course):
+				raised = not raised
+				entry = course.fee + (course.prize if raised else 0)
+		&"race_reset":
+			reset()
+		&"case_0", &"case_1", &"case_2":
+			if phase == "cases" and cases.chosen == -1:
+				pick(int(String(action).right(1)))
+	panel.queue_redraw()
+
+func _accept() -> void:
+	match phase:
+		"offer":
+			if refusal.is_empty():
+				start()
+			else:
+				close()
+		"quit":
+			_move(course.pose(0))
+			close()
+		"result":
+			if not saved or not cases.pending.is_empty():
+				saved = game.save_progress()
+			if saved:
+				if cases.pending.is_empty():
+					close()
+				else:
+					phase = "cases"
+		"cases":
+			if cases.chosen == -1:
+				pick(selection)
+			else:
+				if not saved:
+					saved = game.save_progress()
+				if saved:
+					close()
 
 func finish() -> void:
 	if phase != "drive" or not heat.finished():
@@ -280,10 +320,7 @@ func finish() -> void:
 func _choose(accept: bool) -> void:
 	if cases.chosen != -1:
 		if accept or Input.is_action_just_pressed("ui_cancel"):
-			if not saved:
-				saved = game.save_progress()
-			if saved:
-				close()
+			_accept()
 		return
 	for index in 3:
 		if Input.is_action_just_pressed("vehicle_" + str(index + 1)):

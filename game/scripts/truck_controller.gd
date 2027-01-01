@@ -737,6 +737,8 @@ func _physics_process(delta: float) -> void:
 		_smooth_steer = _column.advance(_smooth_steer, _input_steer, delta, linear_velocity.length(), skid)
 	_column.turn(_smooth_steer, delta, _steering_is_handlebar, skid)
 	_update_drift_state(delta)
+	if freeze:
+		return
 	var support := _apply_suspension(delta)
 	has_wheel_contact = not support.is_zero_approx()
 	_update_parking_hold(support)
@@ -771,6 +773,22 @@ func release_look() -> void:
 		_view.recenter_gaze()
 	else:
 		_cam_recenter = true
+
+
+func drag_look(motion: Vector2) -> void:
+	_cam_rotating = true
+	if camera_mode == 1:
+		_view.look(motion)
+	else:
+		_cam_yaw -= motion.x * 0.005
+		_cam_pitch = clampf(_cam_pitch + motion.y * 0.005, -0.05, 1.35)
+
+
+func zoom(steps: float) -> void:
+	if camera_mode == 1:
+		_view.zoom(steps)
+	else:
+		_cam_dist = clampf(_cam_dist + steps * 0.6, 3.0, 24.0)
 
 
 func _read_input() -> void:
@@ -1624,8 +1642,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion:
 		if _cam_rotating:
-			_cam_yaw -= event.relative.x * 0.005
-			_cam_pitch = clampf(_cam_pitch + event.relative.y * 0.005, -0.05, 1.35)
+			drag_look(event.relative)
 	elif event is InputEventMouseButton and event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_MIDDLE:
@@ -1633,6 +1650,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				_cam_pitch = CAM_REST_PITCH
 				_cam_recenter = false
 			MOUSE_BUTTON_WHEEL_UP:
-				_cam_dist = clampf(_cam_dist - 0.6, 3.0, 24.0)
+				zoom(-1.0)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				_cam_dist = clampf(_cam_dist + 0.6, 3.0, 24.0)
+				zoom(1.0)

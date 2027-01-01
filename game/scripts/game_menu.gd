@@ -18,6 +18,7 @@ const TITLE := "2033: Груз ответственности"
 
 const RutubeChat := preload("res://scripts/rutube_chat.gd")
 const UiArt := preload("res://scripts/ui_art.gd")
+const Words := preload("res://scripts/touch_words.gd")
 const INK := Color(0.025, 0.036, 0.024, 0.88)
 const PAPER := Color("efe4c6")
 const GOLD := Color("f5cf6b")
@@ -26,6 +27,7 @@ const CHANNELS := {"master": "Общая громкость", "engines": "Дви
 const RED := Color("c42c22")
 
 var settings: GraphicsSettings
+var touch_mode := false
 
 var audio: AudioController
 
@@ -75,6 +77,7 @@ func _ready() -> void:
 	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_shade.add_child(_center)
 	_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_handbook.touch_mode = touch_mode
 	_shade.add_child(_handbook)
 	_handbook.closed.connect(_return_to_menu)
 	var column := VBoxContainer.new()
@@ -123,7 +126,7 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	_status.text = audience.call()
-	_status.visible = not _status.text.is_empty()
+	_status.visible = not _status.text.is_empty() and not (_chat_page and settings.mobile and settings.audience == 3)
 
 
 func open(starting: bool, has_save: bool, notice := "") -> void:
@@ -164,6 +167,12 @@ func close() -> void:
 	resumed.emit()
 
 
+func loading() -> void:
+	_title.text = "ЗАГРУЖАЕМ ЗАЛИВ…"
+	announce("На телефоне это может занять несколько минут" if touch_mode else "")
+	_clear()
+
+
 func is_open() -> bool:
 	return visible
 
@@ -178,9 +187,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		if _handbook.visible:
 			_return_to_menu()
-		elif _credits:
-			_show_main()
-		elif _chat_page:
+		elif _credits or _chat_page or (_starting and not _main_page):
 			_show_main()
 		elif not _starting:
 			close()
@@ -237,7 +244,7 @@ func _show_main(notice := "") -> void:
 	_button("Авторы и лицензии", _licenses)
 	_button("Выйти из игры", quit_requested.emit)
 	for button in _items.get_children():
-		button.custom_minimum_size.y = 42 if _items.get_child_count() > 10 else 48
+		button.custom_minimum_size.y = 52 if touch_mode else (42 if _items.get_child_count() > 10 else 48)
 
 
 func _licenses() -> void:
@@ -313,6 +320,13 @@ func _chat() -> void:
 	_chat_page = true
 	_title.text = "ЧАТ ЗРИТЕЛЕЙ"
 	_shade.color = Color(INK, 0.83)
+	if settings.mobile:
+		announce(GraphicsSettings.MOBILE_RUTUBE)
+		_button("YouTube", _select_chat.bind(2))
+		_button("Имитация", _select_chat.bind(1))
+		_button("Отключить чат", _select_chat.bind(0)).disabled = settings.audience == 0
+		_button("Назад", _show_main)
+		return
 	announce("Вставьте публичную ссылку на эфир или чат RUTUBE.\nИгра откроет его в отдельном профиле Edge или Chrome.")
 	_link = LineEdit.new()
 	_link.custom_minimum_size = Vector2(560, 50)
@@ -378,7 +392,8 @@ func _show_graphics() -> void:
 	announce("")
 	_clear()
 	_button("Качество: %s" % GraphicsSettings.QUALITY[settings.quality], _change.bind("quality")).grab_focus()
-	_button("Полный экран: %s" % ("да" if settings.fullscreen else "нет"), _change.bind("fullscreen"))
+	if not settings.mobile:
+		_button("Полный экран: %s" % ("да" if settings.fullscreen else "нет"), _change.bind("fullscreen"))
 	_button("Вертикальная синхронизация: %s" % ("да" if settings.vsync else "нет"), _change.bind("vsync"))
 	_button("Место под вебку: %s" % ("вкл" if settings.webcam else "выкл"), _change.bind("webcam"))
 	_button("Назад", _show_main)
@@ -436,7 +451,7 @@ func _clear() -> void:
 
 func _button(caption: String, action: Callable) -> Button:
 	var button := Button.new()
-	button.text = caption
+	button.text = Words.new().phrase(caption) if touch_mode else caption
 	button.custom_minimum_size.y = 52
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.add_theme_font_size_override("font_size", 20)

@@ -2,6 +2,7 @@ extends Control
 ## Visor timing strip, direction pointer and race cards.
 
 const Course := preload("res://scripts/race_course.gd")
+const Touch := preload("res://scripts/touch_controls.gd")
 const INK := Color("091722f4")
 const AMBER := Color("ffbf5b")
 const ICE := Color("73f3d9")
@@ -36,12 +37,16 @@ func _draw() -> void:
 		"quit":
 			_text("Сойти с дистанции?", -30, 28, PAPER)
 			_text("Машина вернётся на старт, взнос останется в кассе", 18, 19, MUTED)
-			_text("E   Сойти                     Esc   Продолжить", 158, 21, AMBER)
+			if not race.game.touch_mode:
+				_text("E   Сойти                     Esc   Продолжить", 158, 21, AMBER)
 		"result":
 			_text("%d место     /     %s" % [race.heat.place(), _time(race.heat.elapsed)], -25, 38, ICE, preload("res://assets/fonts/digits.tres"))
 			_text("Личный рекорд" if race.record else "Лучшее время   " + _time(race.best[race.course.key]), 19, 20, PAPER)
 			_text("+%d ₽     •     Рейтинг начислен" % race.prize, 74, 22, AMBER)
-			if not race.saved:
+			if race.game.touch_mode:
+				if not race.saved:
+					_text("Нет записи на диск", 102, 18, RED)
+			elif not race.saved:
 				_text("Нет записи на диск  ·  E   Повторить", 158, 21, RED)
 			else:
 				_text("E   На линию" if race.cases.pending.is_empty() else "E   К чемоданам", 158, 21, PAPER)
@@ -69,17 +74,23 @@ func _offer(race: Node) -> void:
 		if track.spec.has("bridge"):
 			_text("ЗСД открыт на время гонки   ·   После финиша возврат на старт", 128, 15, MUTED)
 		if race.entry > race.game.economy.rubles:
-			_text("Не хватает %d ₽   ·   Пробел   Снизить ставку" % ceili(race.entry - race.game.economy.rubles), 102, 18, RED)
+			var shortage := "Не хватает %d ₽" % ceili(race.entry - race.game.economy.rubles)
+			_text(shortage if race.game.touch_mode else shortage + "   ·   Пробел   Снизить ставку", 102, 18, RED)
 		elif race.cases.rematch(track):
-			_text("Пробел   Обычный заезд" if race.raised else "Пробел   Реванш за документы  +%d ₽" % track.prize, 102, 18, ICE)
+			var stake := "Ставка повышена" if race.raised else "Реванш за документы  +%d ₽" % track.prize
+			if not race.game.touch_mode:
+				stake = "Пробел   Обычный заезд" if race.raised else "Пробел   " + stake
+			_text(stake, 102, 18, ICE)
 		elif not race.cases.history.has(track.key):
 			_text("За победу   /   Шанс забрать " + TruckController.VEHICLES[race.heat.models[0]].name, 102, 18, ICE)
 		elif race.best.has(track.key):
 			_text("Рекорд  " + _time(race.best[track.key]), 102, 18, MUTED)
-		_text("E   На старт                     Esc   Уехать", 163, 21, PAPER)
+		if not race.game.touch_mode:
+			_text("E   На старт                     Esc   Уехать", 163, 21, PAPER)
 	else:
 		_text(race.refusal, 107, 18, RED)
-		_text("Esc   Уехать", 163, 21, PAPER)
+		if not race.game.touch_mode:
+			_text("Esc   Уехать", 163, 21, PAPER)
 
 func _field(race: Node) -> void:
 	var heat = race.heat
@@ -110,7 +121,7 @@ func _field(race: Node) -> void:
 
 func _visor(race: Node) -> void:
 	var heat = race.heat
-	_map(race, Rect2(30, size.y - 289, 322, 251), false)
+	_map(race, Rect2(30, size.y - (251 + Touch.LIFT + race.game.hud.touch_bottom if race.game.touch_mode else 289.0), 322, 251), false)
 	var truck: TruckController = race.game.truck
 	var target: Vector3 = heat.course.pose(heat.course.gates[heat.gate]).origin
 	var delta := truck.global_basis.inverse() * (target - truck.global_position)
@@ -121,7 +132,8 @@ func _visor(race: Node) -> void:
 	_text("%d / 3       %s       %s       %+d м" % [heat.place(), heat.course.spec.title, _time(heat.elapsed), roundi(gap)], 61, 22, PAPER)
 	var lap := "" if heat.course.spec.laps == 1 else "КРУГ  %d / %d      •      " % [heat.lap(), heat.course.spec.laps]
 	_text("%sВОРОТА   %d / %d        •        %d м        •        %d км/ч" % [lap, heat.gate, heat.course.gates.size() - 1, roundi(delta.length()), roundi(truck.speed_kmh)], 89, 16, ICE)
-	_text("R   К воротам  +6 с             Esc   Сойти", size.y - 36, 18, PAPER)
+	if not race.game.touch_mode:
+		_text("R   К воротам  +6 с             Esc   Сойти", size.y - 36, 18, PAPER)
 	if heat.countdown > 0:
 		_text(str(ceili(heat.countdown)), size.y * 0.45, 98, AMBER, preload("res://assets/fonts/digits.tres"))
 	elif heat.wrong:
@@ -216,8 +228,9 @@ func _cases(race: Node) -> void:
 	draw_set_transform(center)
 	if opened:
 		_text(race.cases.receipt, 207, 21, ICE)
-		_text("E   На линию" if race.saved else "Нет записи на диск   /   E   Повторить", 243, 17, PAPER)
-	else:
+		if not race.game.touch_mode:
+			_text("E   На линию" if race.saved else "Нет записи на диск   /   E   Повторить", 243, 17, PAPER)
+	elif not race.game.touch_mode:
 		_text("1    2    3     Выбрать сразу           /           A   D     Листать           /           E     Вскрыть", 226, 19, PAPER)
 
 func _case(index: int, selected: bool, prize: String) -> void:

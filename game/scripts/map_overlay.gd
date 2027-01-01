@@ -9,7 +9,9 @@ signal waypoint_changed(active: bool, pos: Vector3)
 signal travel_requested(town: String)
 signal teleport_requested(pos: Vector3)
 signal layers_changed()
+signal autopilot_requested()
 
+const Touch := preload("res://scripts/touch_controls.gd")
 const TOWNS := {
 	"Песочный": "pesochny",
 	"Сертолово": "sertolovo",
@@ -78,6 +80,10 @@ var rivals: RivalEvents = null
 var hell_shortcut: HellShortcut = null
 
 var travelling := false
+var touch_mode := false
+var _bar: HBoxContainer
+var _travel_key: Button
+var _test_key: Button
 var testing_allowed := false
 var test_teleport_mode := false
 var _warning := ""
@@ -135,6 +141,7 @@ const POI_LABELS := {
 
 class MapView:
 	extends Control
+	## Draws the map and turns pointer positions into map commands.
 
 	const PAD_X := 64.0
 	const PAD_TOP := 56.0
@@ -147,6 +154,9 @@ class MapView:
 	var _captions: Array = []
 	var _markers: Array[Rect2] = []
 	var _towns: Dictionary[Rect2, String] = {}
+	var _finger := -1
+	var _origin := Vector2.ZERO
+	var _sliding := false
 
 	func _ready() -> void:
 		font = ThemeDB.fallback_font
@@ -157,14 +167,15 @@ class MapView:
 		return beside if beside.size.x >= above.size.x else above
 
 	func _fitted(reserved: Vector2) -> Rect2:
-		var room := (size - Vector2(PAD_X * 2.0, PAD_TOP + PAD_BOTTOM) - reserved).max(Vector2(320.0, 240.0))
+		var top := PAD_TOP + (Touch.ROW if overlay.touch_mode else 0.0)
+		var room := (size - Vector2(PAD_X * 2.0, top + PAD_BOTTOM) - reserved).max(Vector2(320.0, 240.0))
 		var span := Vector2(overlay.world.terrain_x_max - overlay.world.terrain_x_min, overlay.world.terrain_z_max - overlay.world.terrain_z_min).max(Vector2.ONE)
 		var area := span * minf(room.x / span.x, room.y / span.y)
-		return Rect2(Vector2((size.x - area.x - reserved.x) * 0.5, PAD_TOP + (room.y - area.y) * 0.5), area)
+		return Rect2(Vector2((size.x - area.x - reserved.x) * 0.5, top + (room.y - area.y) * 0.5), area)
 
 	func _legend_rect(rect: Rect2) -> Rect2:
 		if rect.is_equal_approx(_fitted(Vector2(Legend.GAP + Legend.COLUMN_W, 0.0))):
-			return Rect2(Vector2(rect.end.x + Legend.GAP, rect.position.y + 6.0), _legend.column())
+			return Rect2(Vector2(rect.end.x + Legend.GAP, rect.position.y + 6.0), Vector2(Legend.COLUMN_W, rect.size.y - 6.0) if overlay.touch_mode else _legend.column())
 		var width := size.x - PAD_X * 2.0
 		return Rect2(Vector2(PAD_X, rect.end.y + PAD_BOTTOM - 8.0), _legend.band(width))
 
@@ -206,48 +217,18 @@ class MapView:
 		if overlay.shortcut(event):
 			accept_event()
 			return
+		if overlay.touch_mode and _touch(event, rect):
+			accept_event()
+			return
 		if event is InputEventMouseButton:
 			if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-				overlay._zoom = clampf(overlay._zoom * 1.22, 1.0, 6.0)
-				queue_redraw()
+				zoom(1.22)
 				accept_event()
 			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-				overlay._zoom = clampf(overlay._zoom / 1.22, 1.0, 6.0)
-				if overlay._zoom <= 1.01:
-					overlay._pan_offset = Vector2.ZERO
-				queue_redraw()
+				zoom(1.0 / 1.22)
 				accept_event()
 			elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-				if not overlay.travelling and overlay.layers.press(_legend_rect(rect), event.position):
-					overlay.layers_changed.emit()
-					queue_redraw()
-					accept_event()
-					return
-				if overlay.testing_allowed and _test_rect(rect).has_point(event.position):
-					overlay.toggle_test()
-					accept_event()
-					return
-				if _mode_chip_rect(rect).has_point(event.position):
-					overlay.toggle_travel()
-					accept_event()
-					return
-				if overlay.travelling:
-					var town := _town(event.position)
-					if not town.is_empty():
-						overlay.travel_requested.emit(town)
-					accept_event()
-					return
-				if rect.has_point(event.position):
-					var wp := _screen_to_world(event.position, rect)
-					for start: Vector3 in overlay.starts.values() if overlay.layers.enabled("races") else []:
-						if _world_to_screen(start.x, start.z, rect).distance_to(event.position) <= 10:
-							wp = start
-							break
-					if overlay.test_teleport_mode and not event.shift_pressed:
-						overlay.teleport_requested.emit(wp)
-					else:
-						overlay.set_waypoint(wp)
-					queue_redraw()
+				if _tap(rect, event.position, event.shift_pressed):
 					accept_event()
 			elif event.button_index == MOUSE_BUTTON_RIGHT:
 				if event.pressed and rect.has_point(event.position):
@@ -264,12 +245,69 @@ class MapView:
 		elif event is InputEventMouseMotion:
 			overlay._hover_screen = event.position
 			if overlay._dragging:
-				overlay._pan_offset += event.relative
-				var limit := rect.size * 0.48 * (overlay._zoom - 1.0)
-				overlay._pan_offset.x = clampf(overlay._pan_offset.x, -limit.x, limit.x)
-				overlay._pan_offset.y = clampf(overlay._pan_offset.y, -limit.y, limit.y)
+				_pan(rect, event.relative)
 				accept_event()
 			queue_redraw()
+
+	func zoom(factor: float) -> void:
+		overlay._zoom = clampf(overlay._zoom * factor, 1.0, 6.0)
+		if factor < 1.0 and overlay._zoom <= 1.01:
+			overlay._pan_offset = Vector2.ZERO
+		queue_redraw()
+
+	func _pan(rect: Rect2, motion: Vector2) -> void:
+		var limit := rect.size * 0.48 * (overlay._zoom - 1.0)
+		overlay._pan_offset = (overlay._pan_offset + motion).clamp(-limit, limit)
+		queue_redraw()
+
+	func _tap(rect: Rect2, spot: Vector2, mark: bool) -> bool:
+		if not overlay.travelling and overlay.layers.press(_legend_rect(rect), spot):
+			overlay.layers_changed.emit()
+		elif not overlay.touch_mode and overlay.testing_allowed and _test_rect(rect).has_point(spot):
+			overlay.toggle_test()
+		elif not overlay.touch_mode and _mode_chip_rect(rect).has_point(spot):
+			overlay.toggle_travel()
+		elif overlay.travelling:
+			var town := _town(spot)
+			if not town.is_empty():
+				overlay.travel_requested.emit(town)
+		elif rect.has_point(spot):
+			var point := _screen_to_world(spot, rect)
+			for start: Vector3 in overlay.starts.values() if overlay.layers.enabled("races") else []:
+				if _world_to_screen(start.x, start.z, rect).distance_to(spot) <= (22 if overlay.touch_mode else 10):
+					point = start
+					break
+			if overlay.test_teleport_mode and not mark:
+				overlay.teleport_requested.emit(point)
+			else:
+				overlay.set_waypoint(point)
+		else:
+			return false
+		queue_redraw()
+		return true
+
+	func _touch(event: InputEvent, rect: Rect2) -> bool:
+		if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+			return true
+		if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
+			var index: int = event.index if event is InputEventScreenTouch else -2
+			if event.pressed and _finger == -1:
+				_finger = index
+				_origin = event.position
+				_sliding = false
+			elif not event.pressed and _finger == index:
+				_finger = -1
+				if not _sliding and not event.canceled:
+					_tap(rect, event.position, false)
+			return true
+		if event is InputEventScreenDrag or (event is InputEventMouseMotion and _finger == -2):
+			var index: int = event.index if event is InputEventScreenDrag else -2
+			if index == _finger and rect.has_point(_origin):
+				if _sliding or _origin.distance_to(event.position) > 12:
+					_sliding = true
+					_pan(rect, event.relative)
+			return true
+		return false
 
 	func _draw() -> void:
 		if overlay == null or overlay.world == null:
@@ -280,17 +318,19 @@ class MapView:
 		_markers.clear()
 		if not overlay.travelling:
 			if overlay.layers.legend:
-				_legend.draw(self, font, _legend_rect(rect))
+				_legend.draw(self, font, _legend_rect(rect).grow_side(SIDE_TOP, -30.0 if overlay.touch_mode else 0.0))
 			overlay.layers.draw(self, font, _legend_rect(rect), overlay._hover_screen)
 
 		var title_f: Font = ResourceLoader.load(SINO_FONT_PATH) as Font if ResourceLoader.exists(SINO_FONT_PATH) else font
 		draw_line(Vector2(rect.position.x, rect.position.y - 6.0), Vector2(_header_end(rect), rect.position.y - 6.0), Color(CRIMSON, 0.85), 2.0)
 		var test := _test_rect(rect)
 		var room := (test.position.x if overlay.testing_allowed else _mode_chip_rect(rect).position.x) - rect.position.x - 14.0
+		if overlay.touch_mode:
+			room = _header_end(rect) - rect.position.x - 132.0
 		if room > 110:
 			draw_string(title_f, Vector2(rect.position.x, rect.position.y - 16.0), _title(title_f, room), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 17, AMBER)
 		var testing := overlay.test_teleport_mode
-		if overlay.testing_allowed:
+		if overlay.testing_allowed and not overlay.touch_mode:
 			var accent := AMBER if testing else CYAN
 			draw_rect(test, Color(accent, 0.22 if testing or test.has_point(overlay._hover_screen) else 0.09))
 			draw_line(Vector2(test.position.x, test.end.y), test.end, accent, 2.0)
@@ -299,10 +339,11 @@ class MapView:
 		var chip := _mode_chip_rect(rect)
 		var reason := overlay.obstacle()
 		var tint := AMBER if overlay.travelling else (PHOSPHOR if reason.is_empty() else CYAN)
-		draw_rect(chip, Color(tint, 0.18 if chip.has_point(overlay._hover_screen) else 0.09))
-		draw_line(Vector2(chip.position.x, chip.end.y), chip.end, tint, 2.0)
-		var action := "[F]  ОБЫЧНАЯ КАРТА" if overlay.travelling else "[F]  БЫСТРАЯ ПОЕЗДКА"
-		_text(chip.position + Vector2(11, 18), action, tint, 14)
+		if not overlay.touch_mode:
+			draw_rect(chip, Color(tint, 0.18 if chip.has_point(overlay._hover_screen) else 0.09))
+			draw_line(Vector2(chip.position.x, chip.end.y), chip.end, tint, 2.0)
+			var action := "[F]  ОБЫЧНАЯ КАРТА" if overlay.travelling else "[F]  БЫСТРАЯ ПОЕЗДКА"
+			_text(chip.position + Vector2(11, 18), action, tint, 14)
 
 		var zoom_label := "МАСШТАБ %.1f×" % overlay._zoom
 		var zw := font.get_string_size(zoom_label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 14).x
@@ -455,6 +496,8 @@ class MapView:
 		_draw_captions(rect)
 		if not overlay._warning.is_empty():
 			_footer(rect, overlay._warning, AMBER)
+		elif overlay.touch_mode:
+			_footer(rect, reason if not overlay.travelling else "Выберите пункт назначения", PHOSPHOR)
 		elif testing:
 			_footer(rect, "ТЕСТ · ЛКМ — телепорт · Shift + ЛКМ — метка · T — выключить", AMBER)
 		else:
@@ -519,6 +562,8 @@ class MapView:
 		var rw := font.get_string_size(routes, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13).x
 		_text(Vector2(rect.get_center().x - rw * 0.5, footer_y), routes, color, 13)
 		var keys := "ПКМ — двигать · Колесо — масштаб · Tab / Esc — закрыть" if overlay.travelling else "ПКМ — убрать метку и двигать · Колесо — масштаб · Tab / Esc — закрыть"
+		if overlay.touch_mode:
+			keys = "Смахните, чтобы сдвинуть карту" if overlay.travelling else ("Коснитесь карты для телепорта" if overlay.test_teleport_mode else "Коснитесь карты, чтобы поставить метку · Смахните для сдвига")
 		var lw := font.get_string_size(keys, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13).x
 		_text(Vector2(rect.get_center().x - lw * 0.5, footer_y + 18.0), keys, Color(0.82, 0.86, 0.90), 13)
 		draw_string(font, Vector2(rect.position.x, footer_y + 37.0), "© OpenStreetMap contributors · openstreetmap.org/copyright", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 13, PHOSPHOR)
@@ -554,7 +599,32 @@ func _ready() -> void:
 	_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_view.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_view)
+	if touch_mode:
+		layers.finger = true
+		_bar = HBoxContainer.new()
+		_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_bar.add_theme_constant_override("separation", 8)
+		_view.add_child(_bar)
+		_bar.add_child(Touch.button("−", _view.zoom.bind(1.0 / 1.22)))
+		_bar.add_child(Touch.button("+", _view.zoom.bind(1.22)))
+		_bar.add_child(Touch.button("Убрать метку", clear_waypoint))
+		_bar.add_child(Touch.button("Автопилот", autopilot_requested.emit))
+		_travel_key = Touch.button("Быстрая поездка", toggle_travel)
+		_bar.add_child(_travel_key)
+		_test_key = Touch.button("Телепорт", toggle_test)
+		_bar.add_child(_test_key)
+		_bar.add_child(Touch.button("Закрыть", set_open.bind(false)))
+		_bar.minimum_size_changed.connect(_toolbar)
+		_view.resized.connect(_toolbar)
+		_toolbar()
 	_bake_static_map()
+
+
+func _toolbar() -> void:
+	var area := Touch.safe(get_window())
+	var width := _bar.get_combined_minimum_size().x
+	_bar.position = Vector2(area.get_center().x - width * 0.5, area.position.y + 8)
+	_bar.size.x = width
 
 
 func _bake_static_map() -> void:
@@ -705,6 +775,8 @@ func set_open(open: bool) -> void:
 		_bake_static_map()
 	if _view != null and open:
 		_view.queue_redraw()
+	if _view != null:
+		_view._finger = -1
 
 
 func is_open() -> bool:
@@ -879,6 +951,10 @@ func clear_waypoint() -> void:
 
 
 func _process(delta: float) -> void:
+	if visible and touch_mode:
+		_test_key.visible = testing_allowed
+		_test_key.text = "Телепорт вкл" if test_teleport_mode else "Телепорт"
+		_travel_key.text = "Обычная карта" if travelling else "Быстрая поездка"
 	if not visible or _view == null:
 		return
 	_redraw_accum += delta

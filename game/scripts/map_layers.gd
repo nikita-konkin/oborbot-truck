@@ -16,6 +16,7 @@ const GOLD := Color("f0b84b")
 const GREEN := Color("62de8c")
 const TEXT := Color("efe4c6")
 var legend := false
+var finger := false
 var _hidden: Array[String] = []
 var _mode := 0
 
@@ -71,16 +72,17 @@ func toggle(id: String) -> void:
 
 
 func buttons(area: Rect2) -> Dictionary:
-	var boxes := {"legend": Rect2(area.position + Vector2(area.size.x - 94, 0), Vector2(94, 23))}
+	var boxes := {"legend": Rect2(area.position + Vector2(area.size.x - (110 if finger else 94), 0), Vector2(110, 46) if finger else Vector2(94, 23))}
 	if legend:
 		return boxes
 	var columns := maxi(1, floori(area.size.x / 206.0))
 	var rows := ceili((GROUPS.size() + 2.0) / columns)
 	var width := area.size.x / columns
-	var height := minf(35.0, (area.size.y - 28.0) / rows)
+	var top := 52.0 if finger else 28.0
+	var height := minf(64.0 if finger else 35.0, (area.size.y - top) / rows)
 	var index := 0
 	for id in ["labels", "all"] + GROUPS.keys():
-		var offset := Vector2(width * (index % columns), 28.0 + height * floorf(float(index) / columns))
+		var offset := Vector2(width * (index % columns), top + height * floorf(float(index) / columns))
 		boxes[id] = Rect2(area.position + offset, Vector2(width - 3.0, height - 2.0))
 		index += 1
 	return boxes
@@ -97,7 +99,7 @@ func press(area: Rect2, point: Vector2) -> bool:
 
 func draw(view: Control, font: Font, area: Rect2, mouse: Vector2) -> void:
 	if not legend:
-		view.draw_string(font, area.position + Vector2(0, 15), "СЛОИ", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, GOLD)
+		view.draw_string(font, area.position + Vector2(0, 29 if finger else 15), "СЛОИ", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, GOLD)
 	var boxes := buttons(area)
 	for id in boxes:
 		var box: Rect2 = boxes[id]
@@ -124,4 +126,4 @@ func draw(view: Control, font: Font, area: Rect2, mouse: Vector2) -> void:
 					view.draw_rect(mark.grow(-3.0), GROUPS[id][1])
 				point.x += 21
 		view.draw_rect(box, Color(tint, 0.19 if box.has_point(mouse) else (0.09 if not GROUPS.has(id) else 0.035)))
-		view.draw_string(font, point, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, tint)
+		view.draw_string(font, point, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15 if finger else 13, tint)

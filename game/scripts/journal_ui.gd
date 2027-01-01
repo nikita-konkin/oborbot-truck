@@ -4,6 +4,7 @@ extends CanvasLayer
 
 signal closed
 
+const Touch := preload("res://scripts/touch_controls.gd")
 const CRIMSON := Color("c42c22")
 const AMBER := Color("f0b84b")
 const PHOSPHOR := Color("62de8c")
@@ -22,6 +23,7 @@ const KIND_TITLES := {
 var journal: Journal = null
 var _filter := "all"
 var _scroll: ScrollContainer
+var touch_mode := false
 var _rows: VBoxContainer
 var _count: Label
 var _empty: Label
@@ -72,8 +74,11 @@ func _ready() -> void:
 		tab.toggle_mode = true
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_filters[id] = tab
-	var close := _button(nav, "[×] ЗАКРЫТЬ (8/Esc)", set_open.bind(false))
-	close.custom_minimum_size.x = 190.0
+	var close := _button(nav, "ЗАКРЫТЬ" if touch_mode else "[×] ЗАКРЫТЬ (8/Esc)", set_open.bind(false))
+	close.custom_minimum_size.x = 130.0 if touch_mode else 190.0
+	if touch_mode:
+		for key: Button in nav.get_children():
+			key.custom_minimum_size.y = 52.0
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -85,8 +90,16 @@ func _ready() -> void:
 	_scroll.add_child(_rows)
 	_empty = _label(layout, "Сообщений пока нет", AMBER, 16)
 	_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var hint := _label(layout, "Прокрутка: колесо мыши · ↑ ↓ · PageUp / PageDown · Home / End", PHOSPHOR, 14)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if touch_mode:
+		var pages := HBoxContainer.new()
+		pages.alignment = BoxContainer.ALIGNMENT_CENTER
+		layout.add_child(pages)
+		for direction in [-1.0, 1.0]:
+			var key := _button(pages, "↑ РАНЬШЕ" if direction < 0 else "↓ ПОЗЖЕ", scroll_page.bind(direction))
+			key.custom_minimum_size = Vector2(140, 52)
+	else:
+		var hint := _label(layout, "Прокрутка: колесо мыши · ↑ ↓ · PageUp / PageDown · Home / End", PHOSPHOR, 14)
+		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_bind_journal()
 	_sync_filters()
 	if visible:
@@ -163,6 +176,8 @@ func _rebuild() -> void:
 	var list := journal.filtered(_filter) if journal != null else []
 	for entry in list:
 		_add_row(entry)
+	if touch_mode:
+		Touch.loosen(_rows)
 	_empty.visible = list.is_empty()
 	_count.text = "ЗАПИСЕЙ: %d  ·  ВСЕГО: %d" % [list.size(), journal.entries.size() if journal != null else 0]
 
@@ -223,6 +238,8 @@ func _process(_delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		_stick_bottom = false
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			scroll_by(-72.0)

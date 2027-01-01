@@ -8,6 +8,7 @@ config/custom_user_dir_name.linux="godot/app_userdata/Оборбот • Зак�
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://icon.png"
+config/quit_on_go_back=false
 boot_splash/image="res://assets/ui/winter_bay.png"
 boot_splash/bg_color=Color(0.03, 0.1, 0.12, 1)
 
@@ -16,6 +17,7 @@ window/size/viewport_width=1600
 window/size/viewport_height=900
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/handheld/orientation=4
 
 [rendering]
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
@@ -192,3 +194,6 @@ radio_no={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":90)]
 }
+
+
+

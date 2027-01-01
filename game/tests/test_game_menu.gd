@@ -52,6 +52,9 @@ func _run() -> void:
 	_check(guide._tabs.get_child(0).button_pressed and not guide._tabs.get_child(2).button_pressed, "Glossary reopened with conflicting tabs")
 	_escape()
 	_check(paused and current_scene.menu.is_open(), "Glossary escaped the title menu")
+	_press("Графика")
+	_escape()
+	_check(current_scene.menu._main_page and paused, "Escape did not return from graphics to the title menu")
 	_press("Начать игру")
 	_check(not paused, "Start button left the game stopped")
 	if DisplayServer.get_name() != "headless":
@@ -109,6 +112,8 @@ func _run() -> void:
 	_press("Назад")
 	_press("Новая игра")
 	_press("Начать заново")
+	_check(current_scene.menu._items.get_child_count() == 0 and "ЗАГРУЖАЕМ" in current_scene.menu._title.text, "New game left its question on the screen while loading")
+	await _settle()
 	await _settle()
 	_check(int(current_scene.economy.rubles) == 4200 and not paused, "New game kept the old progress")
 	_check(Array(DirAccess.get_files_at(SaveManager.DIRECTORY)).any(func(file: String): return file.begins_with("save-")), "New game destroyed the old save")

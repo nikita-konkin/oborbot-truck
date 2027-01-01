@@ -66,6 +66,8 @@ func _offer(box: Rect2, full: Rect2) -> void:
 
 
 func _offer_line(width: float) -> String:
+	if _view.hud.touch_mode:
+		return "Ответ — принять бой  ·  Отбой — не связываться" if _duel.antiscam else "Ответ — наугад 50/50  ·  Отбой — не связываться"
 	if _duel.antiscam:
 		return "[Y] Принять бой  ·  [Z] Не связываться"
 	var full := "[Y] Ответить наугад · 50 на 50  ·  [Z] Не связываться"
@@ -83,7 +85,7 @@ func _hunt(box: Rect2, full: Rect2) -> void:
 	_view._text(Vector2(box.end.x - 110.0, box.position.y + 20.0), "ПОПЫТОК %d" % _duel.tries, HudController.CREAM, 14, _view.display_font)
 	var strip := Rect2(box.position.x + 14.0, box.position.y + 30.0, box.size.x - 28.0, 44.0)
 	_scope(strip)
-	var hint := "ЖМИ [Y], КОГДА МЕТКА В ПОЛОСЕ"
+	var hint := "ОТВЕТ, КОГДА МЕТКА В ПОЛОСЕ" if _view.hud.touch_mode else "ЖМИ [Y], КОГДА МЕТКА В ПОЛОСЕ"
 	var colour := HudController.CREAM
 	if _duel.flash > 0.0:
 		hint = "ЕСТЬ ЗАХВАТ!" if _duel.hit else "МИМО!"

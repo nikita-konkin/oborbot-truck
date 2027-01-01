@@ -50,6 +50,7 @@ var _zoom := 1.0
 var _radius := 10.0
 var _target := Vector3.ZERO
 var _paused: bool
+var touch_mode := false
 
 func _init(career: CareerManager, money: EconomyState, site := "", galina_rep := 0) -> void:
 	_career = career
@@ -76,7 +77,7 @@ func _ready() -> void:
 	_label(header, "    " + title.to_upper() + "    ", PAPER, 22, RED)
 	_label(header, "   " + TruckController.VEHICLES[_index].name, PAPER, 23).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_balance = _label(header, "", GOLD, 25)
-	_button(header, "   ВЫХОД   [Esc]   ", close)
+	_button(header, "   ВЫХОД   " if touch_mode else "   ВЫХОД   [Esc]   ", close)
 	var center := _row(page, 0)
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var rail := VBoxContainer.new()
@@ -105,10 +106,16 @@ func _ready() -> void:
 	margin.add_theme_constant_override("margin_bottom", 10)
 	side.add_child(margin)
 	margin.add_child(_board)
-	var caption := _row(page, 45)
+	var caption := _row(page, 56 if touch_mode else 45)
 	_status = _label(caption, "", GOLD, 16)
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_label(caption, "Фары — F     /     Вращение — мышь     /     Масштаб — колесо     /     Сброс — ПКМ      ", MUTED, 16)
+	if touch_mode:
+		_button(caption, "ФАРЫ", _lights)
+		_button(caption, "−", _magnify.bind(0.08))
+		_button(caption, "+", _magnify.bind(-0.08))
+		_button(caption, "ВИД", _reset)
+	else:
+		_label(caption, "Фары — F     /     Вращение — мышь     /     Масштаб — колесо     /     Сброс — ПКМ      ", MUTED, 16)
 	_choices = _row(page, 80)
 	for i in 3:
 		var option := _button(_choices, "", _preview.bind(i))
@@ -121,7 +128,7 @@ func _ready() -> void:
 	_detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_order = _button(footer, "", _fit)
 	_order.custom_minimum_size.x = 390
-	var service := _row(page, 48)
+	var service := _row(page, 56 if touch_mode else 48)
 	_condition = _label(service, "", MUTED, 16)
 	_condition.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_repair_button = _button(service, "", _repair)
@@ -171,17 +178,27 @@ func _point() -> void:
 	_camera.look_at(_target)
 
 func _orbit(event: InputEvent) -> void:
-	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+	if touch_mode and event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if (touch_mode and event is InputEventScreenDrag) or (event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT):
 		_angle += event.relative.x * 0.008
 		_pitch = clampf(_pitch + event.relative.y * 0.006, -0.03, 0.55)
 	elif event is InputEventMouseButton and event.pressed:
 		match event.button_index:
-			MOUSE_BUTTON_WHEEL_UP: _zoom = maxf(0.65, _zoom - 0.08)
-			MOUSE_BUTTON_WHEEL_DOWN: _zoom = minf(1.45, _zoom + 0.08)
-			MOUSE_BUTTON_RIGHT:
-				_angle = -0.85
-				_zoom = 1.0
-				_pitch = 0.16
+			MOUSE_BUTTON_WHEEL_UP: _magnify(-0.08)
+			MOUSE_BUTTON_WHEEL_DOWN: _magnify(0.08)
+			MOUSE_BUTTON_RIGHT: _reset()
+		return
+	_point()
+
+func _magnify(amount: float) -> void:
+	_zoom = clampf(_zoom + amount, 0.65, 1.45)
+	_point()
+
+func _reset() -> void:
+	_angle = -0.85
+	_zoom = 1.0
+	_pitch = 0.16
 	_point()
 
 func _select(slot: String) -> void:
@@ -222,7 +239,7 @@ func _repaint(job: Dictionary) -> void:
 
 func _offer(fitted: bool, cost: int, detail: String) -> void:
 	_status.text = "      %s     /     %s" % ["НА МАШИНЕ" if fitted else "ПРИМЕРКА", Parts.NAMES[_slot].to_upper()]
-	_detail.text = "     " + detail
+	_detail.text = "     " + (preload("res://scripts/touch_words.gd").new().phrase(detail) if touch_mode else detail)
 	_order.disabled = fitted or cost > _money.rubles
 	_order.text = "УСТАНОВЛЕНО" if fitted else ("УСТАНОВИТЬ БЕСПЛАТНО" if cost == 0 else "КУПИТЬ И УСТАНОВИТЬ   /   %d ₽" % cost)
 	if cost > _money.rubles:
@@ -270,16 +287,19 @@ func _repair() -> void:
 
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_headlights"):
-		_lit = not _lit
-		_lamps.set_state(_lit, false)
-		Visuals.lights(_car, _lit)
-		for beam in _beams:
-			beam.visible = _lit
+		_lights()
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("toggle_dispatch"):
 		get_viewport().set_input_as_handled()
 		close()
+
+func _lights() -> void:
+	_lit = not _lit
+	_lamps.set_state(_lit, false)
+	Visuals.lights(_car, _lit)
+	for beam in _beams:
+		beam.visible = _lit
 
 func close() -> void:
 	if is_queued_for_deletion():
@@ -309,6 +329,8 @@ func _label(parent: Control, caption: String, tint: Color, size: int, fill := IN
 func _button(parent: Control, caption: String, callback: Callable) -> Button:
 	var button := Button.new()
 	button.text = caption
+	if touch_mode:
+		button.custom_minimum_size = Vector2(72, 47)
 	button.focus_mode = Control.FOCUS_NONE
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.add_theme_font_size_override("font_size", 19)

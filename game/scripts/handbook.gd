@@ -3,6 +3,7 @@ extends CenterContainer
 
 signal closed
 
+const Words := preload("res://scripts/touch_words.gd")
 const INTRO := [
 	["Оборбот", "Миха, ящики уже в кузове. Везём на АЗС №14. W — газ, S — тормоз, A и D — руль."],
 	["Шарынин", "Потерял дорогу? Tab откроет карту. Левой кнопкой ставь метку, правой снимай."],
@@ -60,6 +61,8 @@ const PAPER := Color("efe4c6")
 const MINT := Color("a6e2bb")
 var _tabs := HBoxContainer.new()
 var _rows := VBoxContainer.new()
+var touch_mode := false
+var _scroll: ScrollContainer
 
 
 func _ready() -> void:
@@ -81,7 +84,7 @@ func _ready() -> void:
 	var bar := HBoxContainer.new()
 	column.add_child(bar)
 	_label(bar, "ГЛОССАРИЙ   /   ПАМЯТКА ВОДИТЕЛЯ", 26, GOLD, 0)
-	_button(bar, "Назад   Esc", closed.emit)
+	_button(bar, "Назад" if touch_mode else "Назад   Esc", closed.emit)
 	column.add_child(_tabs)
 	var group := ButtonGroup.new()
 	for topic: String in SECTIONS:
@@ -89,7 +92,15 @@ func _ready() -> void:
 		tab.toggle_mode = true
 		tab.button_group = group
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.add_child(_rows)
+	if touch_mode:
+		_scroll = ScrollContainer.new()
+		_scroll.custom_minimum_size.y = 590.0
+		_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		column.add_child(_scroll)
+		_rows.size_flags_horizontal = SIZE_EXPAND_FILL
+		_scroll.add_child(_rows)
+	else:
+		column.add_child(_rows)
 
 
 func open() -> void:
@@ -101,10 +112,13 @@ func open() -> void:
 
 
 func _select(topic: String) -> void:
+	if _scroll != null:
+		_scroll.scroll_vertical = 0
 	for child in _rows.get_children():
 		_rows.remove_child(child)
 		child.queue_free()
-	for item: Array in SECTIONS[topic]:
+	for lesson: Array in SECTIONS[topic]:
+		var item: Array = Words.new().lesson(lesson) if touch_mode else lesson
 		var row := HBoxContainer.new()
 		row.custom_minimum_size.y = 76
 		row.add_theme_constant_override("separation", 16)
@@ -134,7 +148,7 @@ func _label(parent: Control, caption: String, points: int, color: Color, width: 
 func _button(parent: Control, caption: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = caption
-	button.custom_minimum_size = Vector2(150, 48)
+	button.custom_minimum_size = Vector2(150, 60 if touch_mode else 48)
 	button.add_theme_font_size_override("font_size", 18)
 	button.add_theme_color_override("font_pressed_color", GOLD)
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND

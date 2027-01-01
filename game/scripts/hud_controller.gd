@@ -9,6 +9,7 @@ extends CanvasLayer
 
 const CabNavigation := preload("res://scripts/cab_navigation.gd")
 const UiArt := preload("res://scripts/ui_art.gd")
+const Touch := preload("res://scripts/touch_controls.gd")
 const CRIMSON := Color("d13228")     # USSR enamel crimson red
 const CRIMSON_GLOW := Color("ff4d42")
 const AMBER := Color("f0b84b")       # Vintage ZIL dash lamp & sodium amber
@@ -121,7 +122,12 @@ var _quote_speaker: String = ""
 var _quote_text: String = ""
 var _quote_ttl: float = 0.0
 var _chat_messages: Array[Dictionary] = []
-var interaction_hint := ""
+var interaction_hint := "":
+	set(value):
+		interaction_hint = phrase(value)
+var touch_mode := false
+var touch_bottom := 0.0
+var _words := preload("res://scripts/touch_words.gd").new()
 var _notice_title: String = ""
 var _notice_text: String = ""
 var _notice_ttl: float = 0.0
@@ -170,7 +176,8 @@ class HudView:
 		_draw_subtitle()
 		_draw_chat_feed()
 		_draw_journal_badge()
-		_draw_controls_hint()
+		if not hud.touch_mode:
+			_draw_controls_hint()
 		_draw_interaction()
 		if hud._medal_ttl > 0.0:
 			_banner(medal_rect(), "★ МЕДАЛЬ СОЮЗА · " + hud._medal_title, "— " + hud._medal_desc, GOLD, Color("381410"), UiArt.medal_texture(hud._medal_id))
@@ -226,12 +233,19 @@ class HudView:
 	func centre_width() -> float:
 		return size.x - (chat_width() + 26.0) * 2.0
 
+	func chat_row(message: Dictionary) -> float:
+		var spare := RADIO.get_multiline_string_size(String(message.text), HORIZONTAL_ALIGNMENT_LEFT, chat_width() - 68.0, 13, 4).y - RADIO.get_height(13) * 2.0
+		return 54.0 + (maxf(0.0, spare) if hud.touch_mode else 0.0)
+
 	func chat_rect() -> Rect2:
-		var height := hud._chat_messages.size() * 60.0 + 24.0
-		return Rect2(size.x - chat_width() - 18.0, size.y - 36.0 - height, chat_width(), height)
+		var height := 24.0
+		for message in hud._chat_messages:
+			height += chat_row(message) + 6.0
+		var bottom := Touch.LIFT + Touch.ROW + hud.touch_bottom if hud.touch_mode else 36.0
+		return Rect2(size.x - chat_width() - 18.0, size.y - bottom - height, chat_width(), height)
 
 	func webcam_rect() -> Rect2:
-		return WebcamSlot.new().frame(size, telemetry_rect(telemetry_lines()), speedometer_rect(), scammer_rect())
+		return WebcamSlot.new().frame(size, telemetry_rect(telemetry_lines()), speedometer_rect().grow_side(SIDE_TOP, Touch.ROW if hud.touch_mode else 0.0), scammer_rect())
 
 	func _draw_webcam_slot() -> void:
 		var slot := webcam_rect()
@@ -258,7 +272,7 @@ class HudView:
 		var box := Rect2(14.0, 14.0, 270.0, 28.0)
 		_draw_glass_mist(box, 1, 0.85)
 		draw_line(Vector2(18.0, 18.0), Vector2(18.0, 38.0), Color(CRIMSON, 0.85), 2.5)
-		_text(Vector2(28.0, 33.0), "★ ВИЗОР СНЯТ  ·  [X] НАДЕТЬ", CREAM, 14, display_font)
+		_text(Vector2(28.0, 33.0), "★ ВИЗОР СНЯТ" if hud.touch_mode else "★ ВИЗОР СНЯТ  ·  [X] НАДЕТЬ", CREAM, 14, display_font)
 
 	func _draw_windshield() -> void:
 		if hud.frost_level > 0.05:
@@ -495,13 +509,13 @@ class HudView:
 		if hud.oborbot != null and hud.oborbot.stream_mode:
 			lines.append({"txt": "模式 · СТРИМ-РЕЖИМ (+15% ДОНАТ)", "col": PHOSPHOR, "sz": 13, "f": display_font})
 		if hud.oborbot != null and hud.oborbot.quiet:
-			lines.append({"txt": "○ ТИХИЙ РЕЖИМ [9]", "col": DIM, "sz": 12, "f": display_font})
+			lines.append({"txt": hud.phrase("○ ТИХИЙ РЕЖИМ [9]"), "col": DIM, "sz": 12, "f": display_font})
 		if hud.scam != null and hud.scam.silence:
 			lines.append({"txt": "○ РЕЖИМ ТИШИНЫ [СКАММЕРЫ]", "col": DIM, "sz": 12, "f": display_font})
 		if hud.truck.trailer_coupled:
 			lines.append({"txt": "车载 · ПОЛУПРИЦЕП СЦЕПЛЕН", "col": PHOSPHOR, "sz": 13, "f": display_font})
 		if hud.truck.winch_active:
-			lines.append({"txt": "ЛЕБЁДКА: %.1f М [V ТЯНУТЬ]" % hud.truck.winch_dist_m, "col": AMBER, "sz": 13, "f": display_font})
+			lines.append({"txt": hud.phrase("ЛЕБЁДКА: %.1f М [V ТЯНУТЬ]" % hud.truck.winch_dist_m), "col": AMBER, "sz": 13, "f": display_font})
 		if hud.story != null:
 			var s_line := hud.story.hud_status_line(hud.truck.global_position, hud.world)
 			if not s_line.is_empty():
@@ -522,12 +536,12 @@ class HudView:
 			if not sos.is_empty():
 				var sp: Vector3 = sos.pos
 				var sd := int(Vector2(sp.x - hud.truck.global_position.x, sp.z - hud.truck.global_position.z).length())
-				lines.append({"txt": "警报 SOS · %s (%d м) · жми E" % [String(sos.driver), sd], "col": DANGER, "sz": 13, "f": display_font})
+				lines.append({"txt": hud.phrase("警报 SOS · %s (%d м) · жми E" % [String(sos.driver), sd]), "col": DANGER, "sz": 13, "f": display_font})
 		if hud.weather != null and hud.weather.thin_ice_sink_depth > 0.15:
-			lines.append({"txt": "警报 ПРОБОЙ ЛЬДА %.0f%% · G/V или H" % (hud.weather.thin_ice_sink_depth * 100.0), "col": DANGER, "sz": 13, "f": display_font})
+			lines.append({"txt": hud.phrase("警报 ПРОБОЙ ЛЬДА %.0f%% · G/V или H" % (hud.weather.thin_ice_sink_depth * 100.0)), "col": DANGER, "sz": 13, "f": display_font})
 		if hud.economy != null and hud.economy.fuel_pct <= 5.0:
 			var empty_label := "БАТАРЕЯ СЕЛА" if hud.truck.is_electric else "БАК ПУСТ"
-			lines.append({"txt": "警报 %s · ЖМИ [H] ПОДВОЗ" % empty_label, "col": DANGER, "sz": 13, "f": display_font})
+			lines.append({"txt": hud.phrase("警报 %s · ЖМИ [H] ПОДВОЗ" % empty_label), "col": DANGER, "sz": 13, "f": display_font})
 		return lines
 
 	func telemetry_rect(lines: Array[Dictionary]) -> Rect2:
@@ -552,7 +566,7 @@ class HudView:
 		draw_line(Vector2(18.0, panel.position.y + header_h), Vector2(panel.position.x + max_w * 0.86, panel.position.y + header_h), Color(BRASS, 0.45), 1.0)
 		var live_pulse := 0.55 + 0.45 * sin(hud._anim_time * 5.0)
 		draw_circle(panel.position + Vector2(14.0, 13.0), 3.4, Color(PHOSPHOR, live_pulse))
-		_text(Vector2(panel.position.x + 24.0, panel.position.y + 18.0), "★ ОРБИТА-ВР «БУРАН-33» [X]", CREAM, 13, display_font)
+		_text(Vector2(panel.position.x + 24.0, panel.position.y + 18.0), "★ ОРБИТА-ВР «БУРАН-33»" if hud.touch_mode else "★ ОРБИТА-ВР «БУРАН-33» [X]", CREAM, 13, display_font)
 		_draw_red_chop(Vector2(panel.position.x + 236.0, panel.position.y + 4.0), "光学", 32.0, 18.0, 1.0)
 
 		var y := panel.position.y + header_h + 22.0
@@ -563,7 +577,8 @@ class HudView:
 
 	func speedometer_rect() -> Rect2:
 		var height := _gauge_height()
-		return Rect2(14.0, size.y - 38.0 - height, 412.0, height)
+		var bottom := Touch.LIFT + hud.touch_bottom if hud.touch_mode else 38.0
+		return Rect2(14.0, size.y - bottom - height, 412.0, height)
 
 	func gauge_rows() -> Dictionary:
 		return _gauge_layout(speedometer_rect())
@@ -652,7 +667,7 @@ class HudView:
 		rows["oscilloscope"] = Rect2(panel.position.x + 218.0, y + (gear_h - 20.0) * 0.5, 146.0, 20.0)
 		y += gear_h + 4.0
 		var brake_h := _gauge_text_height(font, 15)
-		rows["handbrake"] = Rect2(x, y, _gauge_text_width(font, "РУЧНИК · ПРОБЕЛ", 15), brake_h)
+		rows["handbrake"] = Rect2(x, y, _gauge_text_width(font, hud.phrase("РУЧНИК · ПРОБЕЛ"), 15), brake_h)
 		y += brake_h + 4.0
 		var drift := _drift_row()
 		var drift_h := _gauge_text_height(font, 14) + 5.0
@@ -716,7 +731,7 @@ class HudView:
 		draw_line(Vector2(gear.position.x, gear.end.y - 2.0), Vector2(gear.position.x + 82.0, gear.end.y - 2.0), Color(AMBER, 0.55), 1.4)
 		if hud.truck.is_handbraking:
 			var brake := rows["handbrake"] as Rect2
-			_text(Vector2(brake.position.x, brake.position.y + 2.0 + font.get_ascent(15)), "РУЧНИК · ПРОБЕЛ", CRIMSON_GLOW, 15, font)
+			_text(Vector2(brake.position.x, brake.position.y + 2.0 + font.get_ascent(15)), hud.phrase("РУЧНИК · ПРОБЕЛ"), CRIMSON_GLOW, 15, font)
 		var osc := rows["oscilloscope"] as Rect2
 		draw_line(Vector2(osc.position.x, osc.get_center().y), Vector2(osc.end.x, osc.get_center().y), Color(PHOSPHOR, 0.16), 1.0)
 		var ob_on := hud.oborbot != null and hud.oborbot.is_powered
@@ -744,17 +759,21 @@ class HudView:
 		var tokens := rows["tokens"] as Rect2
 		_draw_tokens(tokens)
 
+	func minimap_rect() -> Rect2:
+		return Rect2(size.x - 232.0, 38.0, 214.0, 214.0)
+
 	func _draw_minimap() -> void:
 		# Frameless Soviet holographic radar projection with rotating VFD phosphor sweep (zero rectangular frame!)
 		var map_size := 214.0
-		var rect := Rect2(size.x - map_size - 18.0, 38.0, map_size, map_size)
+		var rect := minimap_rect()
 		var center := rect.get_center()
 		var hdr := Rect2(rect.position.x, rect.position.y - 24.0, map_size, 22.0)
 		_draw_glass_mist(hdr, -1, 0.9)
 		draw_line(Vector2(hdr.position.x, hdr.end.y), Vector2(hdr.end.x, hdr.end.y), Color(CRIMSON, 0.85), 1.6)
 		_draw_red_chop(hdr.position + Vector2(2.0, 2.0), "导航", 30.0, 17.0, 1.0)
 		_text(Vector2(hdr.position.x + 38.0, hdr.position.y + 15.0), "ЛОКАТОР-33 С↑", CREAM, 12, display_font)
-		_text(Vector2(hdr.end.x - 42.0, hdr.position.y + 15.0), "[TAB]", GOLD, 11, display_font)
+		if not hud.touch_mode:
+			_text(Vector2(hdr.end.x - 42.0, hdr.position.y + 15.0), "[TAB]", GOLD, 11, display_font)
 
 		draw_rect(rect, Color(0.03, 0.045, 0.03, 0.62))
 		if hud.rf_jammed:
@@ -958,11 +977,11 @@ class HudView:
 			return
 		var chat_w := chat_width()
 		var x0 := chat_rect().position.x
-		var row_h := 54.0
 		var gap := 6.0
-		var bottom_y := size.y - 36.0
+		var bottom_y := chat_rect().end.y
 		var count := hud._chat_messages.size()
-		var header_y := bottom_y - float(count) * (row_h + gap) - 24.0
+		var header_y := chat_rect().position.y
+		var y := bottom_y + gap
 		var hdr := Rect2(x0, header_y, chat_w, 22.0)
 		_draw_glass_mist(hdr, -1, 0.9)
 		draw_line(Vector2(x0 + 28.0, hdr.end.y), Vector2(hdr.end.x, hdr.end.y), Color(BRASS, 0.45), 1.0)
@@ -976,7 +995,8 @@ class HudView:
 			var msg: Dictionary = hud._chat_messages[count - 1 - i]
 			var alpha := clampf(float(msg.ttl) / 1.5, 0.0, 1.0)
 			var accent: Color = msg.color
-			var y := bottom_y - float(i + 1) * row_h - float(i) * gap
+			var row_h := chat_row(msg)
+			y -= row_h + gap
 			var card := Rect2(x0, y, chat_w, row_h)
 			_draw_glass_mist(card, -1, alpha * 0.95)
 			draw_line(Vector2(x0 + 2.0, y + 6.0), Vector2(x0 + 2.0, y + row_h - 6.0), Color(accent, 0.92 * alpha), 2.5)
@@ -992,8 +1012,8 @@ class HudView:
 				draw_string(RADIO, Vector2(x0 + 10, y + 34), speaker.get_slice(" · ", speaker.count(" · ")).left(1).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 42, 20, Color(accent, alpha))
 				pad_x = 60.0
 			_text(Vector2(x0 + pad_x, y + 17.0), speaker, Color(accent, alpha), 13, RADIO)
-			draw_multiline_string(RADIO, Vector2(x0 + pad_x + 1.1, y + 34.1), String(msg.text), HORIZONTAL_ALIGNMENT_LEFT, chat_w - pad_x - 8.0, 13, 2, Color(0.0, 0.0, 0.0, 0.72 * alpha))
-			draw_multiline_string(RADIO, Vector2(x0 + pad_x, y + 33.0), String(msg.text), HORIZONTAL_ALIGNMENT_LEFT, chat_w - pad_x - 8.0, 13, 2, Color(CREAM, alpha))
+			draw_multiline_string(RADIO, Vector2(x0 + pad_x + 1.1, y + 34.1), String(msg.text), HORIZONTAL_ALIGNMENT_LEFT, chat_w - pad_x - 8.0, 13, 4 if hud.touch_mode else 2, Color(0.0, 0.0, 0.0, 0.72 * alpha))
+			draw_multiline_string(RADIO, Vector2(x0 + pad_x, y + 33.0), String(msg.text), HORIZONTAL_ALIGNMENT_LEFT, chat_w - pad_x - 8.0, 13, 4 if hud.touch_mode else 2, Color(CREAM, alpha))
 
 	func interaction_rect() -> Rect2:
 		var w := body_font.get_string_size(hud.interaction_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, _interaction_size()).x + 44.0
@@ -1016,7 +1036,7 @@ class HudView:
 
 	func journal_badge_text() -> String:
 		var count := hud.journal.unread if hud != null and hud.journal != null else 0
-		return "[8] ЖУРНАЛ · %d" % count
+		return ("ЖУРНАЛ · %d" if hud.touch_mode else "[8] ЖУРНАЛ · %d") % count
 
 	func journal_badge_visible() -> bool:
 		return hud != null and hud.journal != null and hud.journal.unread > 0
@@ -1185,7 +1205,7 @@ func trigger_wipers() -> int:
 func show_medal(title: String, desc: String, medal_id: String = "") -> void:
 	_medal_id = medal_id
 	_medal_title = title
-	_medal_desc = desc
+	_medal_desc = phrase(desc)
 	_medal_ttl = 7.0
 
 
@@ -1217,6 +1237,7 @@ func show_quote(speaker: String, text: String, duration: float = 6.0) -> void:
 func add_chat_message(speaker: String, text: String, duration: float = 18.0, kind: String = "", portrait := {}) -> void:
 	if text.is_empty():
 		return
+	text = phrase(text)
 	var entry_kind := kind if not kind.is_empty() else (Journal.VOICE if _is_voice_speaker(speaker) else Journal.RADIO)
 	journal.push(entry_kind, speaker, text, _journal_time())
 	if not _chat_messages.is_empty():
@@ -1254,7 +1275,7 @@ func add_chat_message(speaker: String, text: String, duration: float = 18.0, kin
 		"ttl": duration,
 		"color": col,
 	})
-	while _chat_messages.size() > 4:
+	while _chat_messages.size() > (3 if touch_mode else 4):
 		_chat_messages.pop_front()
 
 
@@ -1319,10 +1340,14 @@ func occupied() -> bool:
 
 
 func show_notice(title: String, text: String, duration: float = 5.5, kind: String = Journal.NOTICE) -> void:
-	_notice_title = title
-	_notice_text = text
+	_notice_title = phrase(title)
+	_notice_text = phrase(text)
 	_notice_ttl = duration
-	journal.push(kind, title, text, _journal_time())
+	journal.push(kind, _notice_title, _notice_text, _journal_time())
+
+
+func phrase(text: String) -> String:
+	return _words.phrase(text) if touch_mode else text
 
 
 func get_speaker_avatar(speaker: String) -> Texture2D:

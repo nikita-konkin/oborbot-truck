@@ -8,7 +8,9 @@ const QUALITY := ["Низкое", "Среднее", "Высокое"]
 const SCALE := [0.65, 0.85, 1.0]
 const FILTER := [RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM]
 const SHADOW := [55.0, 95.0, 135.0]
+const MOBILE_RUTUBE := "Для чата RUTUBE нужен браузер на компьютере"
 
+var mobile: bool
 var fullscreen := false
 var vsync := true
 var quality := 2
@@ -16,6 +18,11 @@ var webcam := false
 var audience := 0
 var stream_id := ""
 var volumes := {}
+
+
+func _init(phone: bool = OS.has_feature("mobile")) -> void:
+	mobile = phone
+	quality = 0 if mobile else 2
 
 
 func restore() -> void:
@@ -48,7 +55,8 @@ func store() -> void:
 
 
 func apply(viewport: Viewport, world: WorldBuilder) -> void:
-	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+	if not mobile:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 	viewport.scaling_3d_scale = SCALE[quality]
 	viewport.msaa_3d = Viewport.MSAA_DISABLED if quality == 0 else Viewport.MSAA_2X

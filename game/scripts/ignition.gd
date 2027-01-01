@@ -6,6 +6,7 @@ const DURATION := 4.6
 
 var _badge := TextureRect.new()
 var _elapsed := 0.0
+var touch_mode := false
 
 
 func _ready() -> void:
@@ -74,4 +75,4 @@ func _draw() -> void:
 		draw_line(flake, flake + Vector2(-4, 2.5) * depth, Color(0.87, 0.94, 1.0, depth * 0.26), depth, true)
 	var subtitle := Color("f4dfb6", smoothstep(1.05, 1.65, _elapsed))
 	draw_string(ThemeDB.fallback_font, Vector2(41, 613), "Дальнобойное приключение на берегах Невской губы", HORIZONTAL_ALIGNMENT_CENTER, 700, 22, subtitle)
-	draw_string(ThemeDB.fallback_font, Vector2(69, 848), "ПРОБЕЛ   /   ПРОПУСТИТЬ", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("c2d3d5", smoothstep(0.3, 0.8, _elapsed)))
+	draw_string(ThemeDB.fallback_font, Vector2(69, 848), "КОСНИТЕСЬ ЭКРАНА, ЧТОБЫ ПРОПУСТИТЬ" if touch_mode else "ПРОБЕЛ   /   ПРОПУСТИТЬ", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("c2d3d5", smoothstep(0.3, 0.8, _elapsed)))
