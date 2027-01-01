@@ -297,6 +297,13 @@ const EXCHANGES: Dictionary = {
 		"oborbot_stream": "По льду так по льду. Меня в архив упакуй.",
 		"solo": "На Лахте закрыто, без пропуска не пускают. Ну ничего, объеду по льду.",
 	},
+	"english": {
+		"mikha_auth": "I think it's not very good, my English. My English very bad.",
+		"mikha_stream": "I think it's not very good, my English. My English very bad.",
+		"oborbot_auth": "Миха, я заметил. Навигатор тоже.",
+		"oborbot_stream": "Миха, я заметил. Навигатор тоже.",
+		"solo": "My English very bad.",
+	},
 	"m01_azs_test_done": {
 		"mikha_auth": "Драндулет завёлся, ящики целы. А говорили, мёртвый сайт, мёртвый сайт.",
 		"mikha_stream": "Драндулет завёлся, ящики целы. А говорили, старый сайт денег не приносит.",

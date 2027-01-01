@@ -93,6 +93,7 @@ var _signal_explained := false
 var _backed := -2
 var _rose_timer: float = 0.0
 var _vladimir_radio_timer: float = 35.0
+var _english_timer := randf_range(120.0, 240.0)
 var _client_jolt_cooldown: float = 0.0
 var _sanya_reply_done: bool = false
 var _turbo_voiced: bool = false
@@ -628,6 +629,16 @@ func _step_radio_contacts(delta: float) -> void:
 		return
 	_contact_say("vladimir", "debate")
 	_vladimir_radio_timer = randf_range(240.0, 360.0)
+
+
+func _step_english(delta: float) -> void:
+	_english_timer = maxf(0.0, _english_timer - delta)
+	if _english_timer > 0.0 or _quiet() or truck.speed_kmh < 8.0 or is_modal_open() or scam.duel != null or _capture_mode:
+		return
+	if audio == null or audio.speaking():
+		return
+	_mikha_say("english", 0.0)
+	_english_timer = randf_range(300.0, 540.0)
 
 
 func _step_client_jolt(delta: float) -> void:
@@ -1781,6 +1792,7 @@ func _physics_process(delta: float) -> void:
 					_mikha_say("rose_postcards", 35.0)
 	scam.step(delta, _vr_visor_enabled and oborbot_on and not _quiet() and not _capture_mode, _free_for_scammer(), career != null and career.has_upgrade("antiscam"))
 	_step_radio_contacts(delta)
+	_step_english(delta)
 	if economy.fuel_pct < 16.0 and economy.fuel_pct > 1.0:
 		_mikha_say("fuel_low", 60.0)
 	if story != null:
