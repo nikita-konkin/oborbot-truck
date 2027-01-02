@@ -8,10 +8,10 @@
 
 | Платформа | Готовая сборка |
 | --- | --- |
-| Windows x86_64 | [EXE · 614 МБ](https://disk.konkin-nikita.ru/s/EYqPtEGD7Q3ZykC/download) |
-| macOS 11+, Intel и Apple Silicon | [ZIP · 474 МБ](https://disk.konkin-nikita.ru/s/w24SCf7NSBe5Kr2/download) |
-| Linux Mint x86_64, тестовая версия | [TAR.GZ · 444 МБ](https://disk.konkin-nikita.ru/s/xSekxkaDd8LYJ7L/download) |
-| Android 10+, ARM64 и Vulkan, тестовая версия | [APK · 559 МБ](https://disk.konkin-nikita.ru/s/ngigjGjiWEjwHqe/download) |
+| Windows x86_64 | [EXE · 659 МБ](https://disk.konkin-nikita.ru/s/EYqPtEGD7Q3ZykC/download) |
+| macOS 11+, Intel и Apple Silicon | [ZIP · 504 МБ](https://disk.konkin-nikita.ru/s/w24SCf7NSBe5Kr2/download) |
+| Linux Mint x86_64, тестовая версия | [TAR.GZ · 473 МБ](https://disk.konkin-nikita.ru/s/xSekxkaDd8LYJ7L/download) |
+| Android 10+, ARM64 и Vulkan, тестовая версия | [APK · 603 МБ](https://disk.konkin-nikita.ru/s/ngigjGjiWEjwHqe/download) |
 
 Версия для macOS не проходила нотариальное заверение Apple. Если возникла проблема с запуском, укажите в сообщении об ошибке версию ОС, видеокарту и текст ошибки. Удалите из журналов ключи, имена пользователей и личные пути.
 
